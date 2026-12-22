@@ -76,7 +76,7 @@ def astar_turn_aware(grid, turn_cost=2, blocked=frozenset()):
 
 # 2. DP 記憶化：從終點反向算各狀態 (r, c, prev_dir) 到 G 的最少剩餘成本
 # 先替整張地圖做好『終點倒推查表』，告訴你從每一格、每個朝向出發，到終點最少還要花多少成本
-def dp_suffix_cost_table(grid, turn_cost=2, blocked=frozenset()): # 算出每一格還能不能走到終點、最少還要多少步
+def dp_suffix_cost_table(grid, turn_cost=2, blocked=frozenset()):
     h, w = len(grid), len(grid[0])
     goal = find_pos(grid, "G")
     memo = {}
@@ -112,7 +112,7 @@ def dp_suffix_cost_table(grid, turn_cost=2, blocked=frozenset()): # 算出每一
 
 
 # 3. 動態封路前後的重算對照
-def compare_replanning(grid, turn_cost=2): #它把同一張地圖跑兩次，看哪一個比較耗時
+def compare_replanning(grid, turn_cost=2):  # 比較封路前後的展開狀態數與成本
     blocked = {((2, 2), (2, 3)), ((2, 3), (2, 2))}
     before = astar_turn_aware(grid, turn_cost=turn_cost, blocked=frozenset())
     after = astar_turn_aware(grid, turn_cost=turn_cost, blocked=blocked)
@@ -128,19 +128,34 @@ def compare_replanning(grid, turn_cost=2): #它把同一張地圖跑兩次，看
     }
 
 
-# 4. 反事實錯誤診斷（結合 DP 剩餘成本表）#一格一格抓出『到底從哪一步開始救不回來』
+# 4. 反事實錯誤診斷（結合 DP 剩餘成本表）# 一格一格抓出『到底從哪一步開始救不回來』
 def diagnose_with_dp(grid, student_path, turn_cost=2, blocked=frozenset()):
+    if not student_path:
+        return {"step": -1, "pos": None, "tag": "EMPTY_TRACE", "concept": "grid_search"}
+
+    h, w = len(grid), len(grid[0])
     goal = find_pos(grid, "G")
     _, memo = dp_suffix_cost_table(grid, turn_cost=turn_cost, blocked=blocked)
 
     for idx, (r, c) in enumerate(student_path):
+        if not (0 <= r < h and 0 <= c < w):
+            return {"step": idx, "pos": (r, c), "tag": "OUT_OF_BOUNDS", "concept": "grid_search"}
         if grid[r][c] == "X":
             return {"step": idx, "pos": (r, c), "tag": "HIT_WALL", "concept": "grid_search"}
+
         prev_d = -1
         if idx > 0:
-            pr, pc = student_path[idx - 1]
-            dr, dc = r - pr, c - pc
+            prev_pos = student_path[idx - 1]
+            if (prev_pos, (r, c)) in blocked or ((r, c), prev_pos) in blocked:
+                return {
+                    "step": idx,
+                    "pos": (r, c),
+                    "tag": "CROSSED_BLOCKED",
+                    "concept": "dynamic_replan",
+                }
+            dr, dc = r - prev_pos[0], c - prev_pos[1]
             prev_d = DIRS.index((dr, dc)) if (dr, dc) in DIRS else -1
+
         rem = memo.get((r, c, prev_d), INF)
         if rem >= INF and (r, c) != goal:
             return {
@@ -149,9 +164,20 @@ def diagnose_with_dp(grid, student_path, turn_cost=2, blocked=frozenset()):
                 "tag": "DEAD_END_OR_BLOCKED",
                 "concept": "dynamic_replan",
             }
+
     if student_path[-1] != goal:
-        return {"step": len(student_path) - 1, "pos": student_path[-1], "tag": "STOPPED_EARLY", "concept": "astar_turn"}
-    return {"step": len(student_path) - 1, "pos": student_path[-1], "tag": "OK", "concept": "astar_turn"}
+        return {
+            "step": len(student_path) - 1,
+            "pos": student_path[-1],
+            "tag": "STOPPED_EARLY",
+            "concept": "astar_turn",
+        }
+    return {
+        "step": len(student_path) - 1,
+        "pos": student_path[-1],
+        "tag": "OK",
+        "concept": "astar_turn",
+    }
 
 
 # 5. DAG 拓撲排序（Kahn's Algorithm）確保沒學過基礎，就不會先被推到進階題
@@ -208,5 +234,8 @@ if __name__ == "__main__":
     print("DAG order:", order)
 
     mastery = {k: 0.3 for k in order}
-    mastery[diag["concept"]] = round(bkt_update(mastery[diag["concept"]], correct=False), 4)
+    if diag["concept"] in mastery:
+        mastery[diag["concept"]] = round(
+            bkt_update(mastery[diag["concept"]], correct=False), 4
+        )
     print("Updated mastery:", mastery)
