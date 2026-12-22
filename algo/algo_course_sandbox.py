@@ -1,7 +1,7 @@
 from collections import defaultdict, deque
 import heapq
 
-GRID = [
+GRID = [                    #定義
     "S.X..",
     ".X.X.",
     "...X.",
@@ -215,10 +215,10 @@ def bkt_update(p_known, correct, p_transit=0.15, p_slip=0.1, p_guess=0.2):
 
 
 if __name__ == "__main__":
-    replan = compare_replanning(GRID, turn_cost=2)
+    replan = compare_replanning(GRID, turn_cost=2) #證明「封路會改變搜尋與成本」
     print("Replan comparison:", replan)
 
-    bad_trace = [(0, 0), (1, 0), (2, 0), (2, 1), (2, 2), (2, 3)]
+    bad_trace = [(0, 0), (1, 0), (2, 0), (2, 1), (2, 2), (2, 3)] #模擬學生走到 (2, 3) 跨過封路邊，示範系統怎麼抓出 CROSSED_BLOCKED 與 dynamic_replan
     diag = diagnose_with_dp(
         GRID, bad_trace, turn_cost=2, blocked={((2, 2), (2, 3)), ((2, 3), (2, 2))}
     )
