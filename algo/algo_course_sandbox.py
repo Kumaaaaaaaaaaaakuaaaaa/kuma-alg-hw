@@ -23,6 +23,7 @@ def find_pos(grid, ch):
 
 
 # 1. 狀態擴充 A*（圖論搜尋 + 轉彎懲罰 + 動態封路）
+# 找步數少的路，還會盡量幫你少轉彎、避開牆壁 X 與封路
 def astar_turn_aware(grid, turn_cost=2, blocked=frozenset()):
     h, w = len(grid), len(grid[0])
     start, goal = find_pos(grid, "S"), find_pos(grid, "G")
@@ -74,7 +75,8 @@ def astar_turn_aware(grid, turn_cost=2, blocked=frozenset()):
 
 
 # 2. DP 記憶化：從終點反向算各狀態 (r, c, prev_dir) 到 G 的最少剩餘成本
-def dp_suffix_cost_table(grid, turn_cost=2, blocked=frozenset()):
+# 先替整張地圖做好『終點倒推查表』，告訴你從每一格、每個朝向出發，到終點最少還要花多少成本
+def dp_suffix_cost_table(grid, turn_cost=2, blocked=frozenset()): # 算出每一格還能不能走到終點、最少還要多少步
     h, w = len(grid), len(grid[0])
     goal = find_pos(grid, "G")
     memo = {}
@@ -110,7 +112,7 @@ def dp_suffix_cost_table(grid, turn_cost=2, blocked=frozenset()):
 
 
 # 3. 動態封路前後的重算對照
-def compare_replanning(grid, turn_cost=2):
+def compare_replanning(grid, turn_cost=2): #它把同一張地圖跑兩次，看哪一個比較耗時
     blocked = {((2, 2), (2, 3)), ((2, 3), (2, 2))}
     before = astar_turn_aware(grid, turn_cost=turn_cost, blocked=frozenset())
     after = astar_turn_aware(grid, turn_cost=turn_cost, blocked=blocked)
@@ -126,7 +128,7 @@ def compare_replanning(grid, turn_cost=2):
     }
 
 
-# 4. 反事實錯誤診斷（結合 DP 剩餘成本表）
+# 4. 反事實錯誤診斷（結合 DP 剩餘成本表）#一格一格抓出『到底從哪一步開始救不回來』
 def diagnose_with_dp(grid, student_path, turn_cost=2, blocked=frozenset()):
     goal = find_pos(grid, "G")
     _, memo = dp_suffix_cost_table(grid, turn_cost=turn_cost, blocked=blocked)
@@ -152,7 +154,7 @@ def diagnose_with_dp(grid, student_path, turn_cost=2, blocked=frozenset()):
     return {"step": len(student_path) - 1, "pos": student_path[-1], "tag": "OK", "concept": "astar_turn"}
 
 
-# 5. DAG 拓撲排序（Kahn's Algorithm）
+# 5. DAG 拓撲排序（Kahn's Algorithm）確保沒學過基礎，就不會先被推到進階題
 def topo_sort_concepts(edges):
     indeg = defaultdict(int)
     adj = defaultdict(list)
@@ -173,7 +175,7 @@ def topo_sort_concepts(edges):
     return order
 
 
-# 6. 簡化版 BKT 概念掌握度更新
+# 6. 簡化版 BKT 概念掌握度更新把「猜對」跟「粗心」區分開來
 def bkt_update(p_known, correct, p_transit=0.15, p_slip=0.1, p_guess=0.2):
     if correct:
         posterior = (p_known * (1 - p_slip)) / (
